@@ -1,0 +1,837 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Battle Royale 2D</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            font-family: 'Courier New', monospace;
+            overflow: hidden;
+            touch-action: manipulation;
+        }
+
+        #gameContainer {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            overflow: hidden;
+        }
+
+        #gameCanvas {
+            background: linear-gradient(45deg, #228B22, #32CD32);
+            display: block;
+            image-rendering: pixelated;
+        }
+
+        #characterSelect {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 3px solid #00ff00;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            color: white;
+            z-index: 100;
+        }
+
+        .character-option {
+            display: inline-block;
+            margin: 10px;
+            padding: 20px;
+            border: 2px solid #fff;
+            border-radius: 10px;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(255, 255, 255, 0.1);
+        }
+
+        .character-option:hover {
+            background: rgba(0, 255, 0, 0.3);
+            transform: scale(1.1);
+        }
+
+        #ui {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            pointer-events: none;
+            z-index: 10;
+        }
+
+        #hud {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            color: white;
+            font-size: 14px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.8);
+            pointer-events: none;
+        }
+
+        #controls {
+            position: absolute;
+            bottom: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            pointer-events: auto;
+        }
+
+        .control-group {
+            display: flex;
+            gap: 10px;
+        }
+
+        .control-btn {
+            width: 50px;
+            height: 50px;
+            border: 2px solid #fff;
+            border-radius: 50%;
+            background: rgba(0, 0, 0, 0.7);
+            color: white;
+            font-weight: bold;
+            cursor: pointer;
+            user-select: none;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: manipulation;
+        }
+
+        .control-btn:active {
+            background: rgba(0, 255, 0, 0.7);
+            transform: scale(0.9);
+        }
+
+        #gameOver {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0, 0, 0, 0.9);
+            border: 3px solid #ff0000;
+            border-radius: 10px;
+            padding: 30px;
+            text-align: center;
+            color: white;
+            display: none;
+            z-index: 100;
+        }
+
+        .restart-btn {
+            margin-top: 20px;
+            padding: 10px 20px;
+            background: #00ff00;
+            color: black;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        @media (max-width: 768px) {
+            .control-btn {
+                width: 45px;
+                height: 45px;
+                font-size: 12px;
+            }
+            
+            #hud {
+                font-size: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="characterSelect">
+            <h2 style="margin-bottom: 20px; color: #00ff00;">Choose Your Fighter</h2>
+            <div class="character-option" onclick="selectCharacter('male')">
+                <div style="font-size: 40px;">🥷</div>
+                <div>Male Fighter</div>
+            </div>
+            <div class="character-option" onclick="selectCharacter('female')">
+                <div style="font-size: 40px;">👩‍🦰</div>
+                <div>Female Fighter</div>
+            </div>
+        </div>
+
+        <div id="ui">
+            <div id="hud">
+                <div>Health: <span id="health">100</span></div>
+                <div>Ammo: <span id="ammo">30</span></div>
+                <div>Players: <span id="playersLeft">10</span></div>
+                <div>Zone Timer: <span id="zoneTimer">60</span>s</div>
+                <div style="color: #00ff00; font-weight: bold;">Level: <span id="currentLevel">1</span></div>
+            </div>
+
+            <div id="controls">
+                <div class="control-group">
+                    <div class="control-btn" id="leftBtn">←</div>
+                    <div class="control-btn" id="rightBtn">→</div>
+                    <div class="control-btn" id="jumpBtn">↑</div>
+                </div>
+                <div class="control-group">
+                    <div class="control-btn" id="punchBtn">👊</div>
+                    <div class="control-btn" id="kickBtn">🦵</div>
+                    <div class="control-btn" id="shootBtn">🔫</div>
+                </div>
+            </div>
+        </div>
+
+        <div id="gameOver">
+            <h2 id="gameOverTitle">Game Over!</h2>
+            <p id="gameOverText">You've been eliminated!</p>
+            <button class="restart-btn" onclick="restartGame()">Play Again</button>
+        </div>
+    </div>
+
+    <script>
+        // Game variables
+        let canvas, ctx;
+        let gameState = 'characterSelect';
+        let selectedCharacter = null;
+        let currentLevel = 1;
+        let maxLevel = 10;
+        
+        // Player properties
+        let player = {
+            x: 100,
+            y: 300,
+            width: 20,
+            height: 30,
+            velocityX: 0,
+            velocityY: 0,
+            health: 100,
+            ammo: 30,
+            facingRight: true,
+            onGround: false,
+            character: 'male'
+        };
+
+        // Game world
+        let enemies = [];
+        let bullets = [];
+        let particles = [];
+        let playersLeft = 10;
+        let zoneRadius = 400;
+        let zoneCenterX = 400;
+        let zoneCenterY = 300;
+        let zoneTimer = 60;
+        let gameTime = 0;
+        
+        // Level configurations
+        const levelConfigs = {
+            1: { enemies: 9, enemyHealth: 100, enemySpeed: 2, zoneTimer: 60, zoneDecay: 20, enemyAccuracy: 0.3 },
+            2: { enemies: 12, enemyHealth: 120, enemySpeed: 2.5, zoneTimer: 50, zoneDecay: 25, enemyAccuracy: 0.4 },
+            3: { enemies: 15, enemyHealth: 140, enemySpeed: 3, zoneTimer: 45, zoneDecay: 30, enemyAccuracy: 0.5 },
+            4: { enemies: 18, enemyHealth: 160, enemySpeed: 3.5, zoneTimer: 40, zoneDecay: 35, enemyAccuracy: 0.6 },
+            5: { enemies: 21, enemyHealth: 180, enemySpeed: 4, zoneTimer: 35, zoneDecay: 40, enemyAccuracy: 0.7 },
+            6: { enemies: 24, enemyHealth: 200, enemySpeed: 4.5, zoneTimer: 30, zoneDecay: 45, enemyAccuracy: 0.75 },
+            7: { enemies: 27, enemyHealth: 220, enemySpeed: 5, zoneTimer: 25, zoneDecay: 50, enemyAccuracy: 0.8 },
+            8: { enemies: 30, enemyHealth: 250, enemySpeed: 5.5, zoneTimer: 20, zoneDecay: 55, enemyAccuracy: 0.85 },
+            9: { enemies: 33, enemyHealth: 280, enemySpeed: 6, zoneTimer: 15, zoneDecay: 60, enemyAccuracy: 0.9 },
+            10: { enemies: 40, enemyHealth: 350, enemySpeed: 7, zoneTimer: 10, zoneDecay: 70, enemyAccuracy: 0.95 }
+        };
+
+        // Controls
+        let keys = {};
+        let touchControls = {
+            left: false,
+            right: false,
+            jump: false,
+            punch: false,
+            kick: false,
+            shoot: false
+        };
+
+        // Initialize game
+        function init() {
+            canvas = document.getElementById('gameCanvas');
+            ctx = canvas.getContext('2d');
+            
+            resizeCanvas();
+            window.addEventListener('resize', resizeCanvas);
+            
+            setupControls();
+            spawnEnemies();
+            gameLoop();
+        }
+
+        function resizeCanvas() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function selectCharacter(char) {
+            selectedCharacter = char;
+            player.character = char;
+            document.getElementById('characterSelect').style.display = 'none';
+            gameState = 'playing';
+            startGame();
+        }
+
+        function startGame() {
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 100;
+            updateHUD();
+        }
+
+        function setupControls() {
+            // Touch controls
+            const buttons = {
+                leftBtn: () => touchControls.left = true,
+                rightBtn: () => touchControls.right = true,
+                jumpBtn: () => touchControls.jump = true,
+                punchBtn: () => punch(),
+                kickBtn: () => kick(),
+                shootBtn: () => shoot()
+            };
+
+            Object.keys(buttons).forEach(id => {
+                const btn = document.getElementById(id);
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    buttons[id]();
+                });
+                btn.addEventListener('mousedown', (e) => {
+                    e.preventDefault();
+                    buttons[id]();
+                });
+            });
+
+            // Reset movement controls on release
+            ['leftBtn', 'rightBtn', 'jumpBtn'].forEach(id => {
+                const btn = document.getElementById(id);
+                const resetControl = () => {
+                    touchControls.left = false;
+                    touchControls.right = false;
+                    touchControls.jump = false;
+                };
+                btn.addEventListener('touchend', resetControl);
+                btn.addEventListener('mouseup', resetControl);
+            });
+
+            // Keyboard controls
+            window.addEventListener('keydown', (e) => {
+                keys[e.key.toLowerCase()] = true;
+                switch(e.key.toLowerCase()) {
+                    case ' ': punch(); break;
+                    case 'x': kick(); break;
+                    case 'z': shoot(); break;
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                keys[e.key.toLowerCase()] = false;
+            });
+        }
+
+        function spawnEnemies() {
+            enemies = [];
+            const config = levelConfigs[currentLevel];
+            playersLeft = config.enemies + 1; // +1 for player
+            
+            for (let i = 0; i < config.enemies; i++) {
+                enemies.push({
+                    x: Math.random() * canvas.width,
+                    y: Math.random() * (canvas.height - 100),
+                    width: 20,
+                    height: 30,
+                    health: config.enemyHealth,
+                    maxHealth: config.enemyHealth,
+                    velocityX: (Math.random() - 0.5) * 2,
+                    velocityY: 0,
+                    character: Math.random() > 0.5 ? 'male' : 'female',
+                    lastAction: 0,
+                    target: null,
+                    speed: config.enemySpeed,
+                    accuracy: config.enemyAccuracy
+                });
+            }
+        }
+
+        function updatePlayer() {
+            // Movement
+            if (keys['a'] || keys['arrowleft'] || touchControls.left) {
+                player.velocityX = -5;
+                player.facingRight = false;
+            } else if (keys['d'] || keys['arrowright'] || touchControls.right) {
+                player.velocityX = 5;
+                player.facingRight = true;
+            } else {
+                player.velocityX *= 0.8;
+            }
+
+            // Jump
+            if ((keys['w'] || keys['arrowup'] || touchControls.jump) && player.onGround) {
+                player.velocityY = -15;
+                player.onGround = false;
+            }
+
+            // Gravity
+            player.velocityY += 0.8;
+            
+            // Update position
+            player.x += player.velocityX;
+            player.y += player.velocityY;
+
+            // Ground collision
+            if (player.y >= canvas.height - 100) {
+                player.y = canvas.height - 100;
+                player.velocityY = 0;
+                player.onGround = true;
+            }
+
+            // Boundary collision
+            if (player.x < 0) player.x = 0;
+            if (player.x > canvas.width - player.width) player.x = canvas.width - player.width;
+
+            // Zone damage
+            const distFromZone = Math.sqrt((player.x - zoneCenterX) ** 2 + (player.y - zoneCenterY) ** 2);
+            if (distFromZone > zoneRadius) {
+                player.health -= 0.5;
+                createParticles(player.x, player.y, '#ff0000', 3);
+            }
+        }
+
+        function updateEnemies() {
+            const config = levelConfigs[currentLevel];
+            
+            enemies.forEach((enemy, index) => {
+                // Simple AI
+                const playerDist = Math.sqrt((enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2);
+                
+                if (playerDist < 150) {
+                    // Move towards player with level-based speed
+                    if (enemy.x < player.x) {
+                        enemy.velocityX = enemy.speed;
+                    } else {
+                        enemy.velocityX = -enemy.speed;
+                    }
+
+                    // Attack occasionally with level-based frequency
+                    const attackCooldown = Math.max(1000, 3000 - (currentLevel * 200));
+                    if (Date.now() - enemy.lastAction > attackCooldown && playerDist < 100) {
+                        if (Math.random() < 0.3 + (currentLevel * 0.05)) {
+                            enemyAttack(enemy, index);
+                        }
+                        enemy.lastAction = Date.now();
+                    }
+                } else {
+                    // Random movement
+                    enemy.velocityX += (Math.random() - 0.5) * 0.5;
+                    enemy.velocityX *= 0.9;
+                }
+
+                // Physics
+                enemy.velocityY += 0.8;
+                enemy.x += enemy.velocityX;
+                enemy.y += enemy.velocityY;
+
+                // Ground collision
+                if (enemy.y >= canvas.height - 100) {
+                    enemy.y = canvas.height - 100;
+                    enemy.velocityY = 0;
+                }
+
+                // Boundary collision
+                if (enemy.x < 0) enemy.x = 0;
+                if (enemy.x > canvas.width - enemy.width) enemy.x = canvas.width - enemy.width;
+
+                // Zone damage with level-based intensity
+                const distFromZone = Math.sqrt((enemy.x - zoneCenterX) ** 2 + (enemy.y - zoneCenterY) ** 2);
+                if (distFromZone > zoneRadius) {
+                    enemy.health -= 1 + (currentLevel * 0.5);
+                    if (enemy.health <= 0) {
+                        enemies.splice(index, 1);
+                        playersLeft--;
+                        createParticles(enemy.x, enemy.y, '#ff0000', 8);
+                    }
+                }
+            });
+        }
+
+        function enemyAttack(enemy, index) {
+            const playerDist = Math.sqrt((enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2);
+            
+            if (playerDist < 40) {
+                // Melee attack with level-based damage
+                const damage = 10 + (currentLevel * 2);
+                player.health -= damage;
+                createParticles(player.x, player.y, '#ff0000', 5);
+            } else if (playerDist < 120 && Math.random() < enemy.accuracy) {
+                // Shoot with level-based accuracy
+                let angle = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+                
+                // Add inaccuracy based on enemy accuracy (lower accuracy = more spread)
+                const spread = (1 - enemy.accuracy) * 0.5;
+                angle += (Math.random() - 0.5) * spread;
+                
+                bullets.push({
+                    x: enemy.x + 10,
+                    y: enemy.y + 10,
+                    velocityX: Math.cos(angle) * (8 + currentLevel * 0.5),
+                    velocityY: Math.sin(angle) * (8 + currentLevel * 0.5),
+                    owner: 'enemy'
+                });
+            }
+        }
+
+        function punch() {
+            // Check for nearby enemies
+            enemies.forEach((enemy, index) => {
+                const dist = Math.sqrt((enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2);
+                if (dist < 40) {
+                    enemy.health -= 25;
+                    createParticles(enemy.x, enemy.y, '#ffff00', 5);
+                    
+                    if (enemy.health <= 0) {
+                        enemies.splice(index, 1);
+                        playersLeft--;
+                        createParticles(enemy.x, enemy.y, '#ff0000', 10);
+                    }
+                }
+            });
+        }
+
+        function kick() {
+            // Check for nearby enemies
+            enemies.forEach((enemy, index) => {
+                const dist = Math.sqrt((enemy.x - player.x) ** 2 + (enemy.y - player.y) ** 2);
+                if (dist < 50) {
+                    enemy.health -= 35;
+                    enemy.velocityX = player.facingRight ? 10 : -10;
+                    createParticles(enemy.x, enemy.y, '#ff8800', 7);
+                    
+                    if (enemy.health <= 0) {
+                        enemies.splice(index, 1);
+                        playersLeft--;
+                        createParticles(enemy.x, enemy.y, '#ff0000', 10);
+                    }
+                }
+            });
+        }
+
+        function shoot() {
+            if (player.ammo > 0) {
+                player.ammo--;
+                const direction = player.facingRight ? 1 : -1;
+                bullets.push({
+                    x: player.x + (player.facingRight ? 20 : 0),
+                    y: player.y + 15,
+                    velocityX: direction * 10,
+                    velocityY: 0,
+                    owner: 'player'
+                });
+                createParticles(player.x + 10, player.y + 15, '#ffff00', 3);
+            }
+        }
+
+        function updateBullets() {
+            bullets.forEach((bullet, bulletIndex) => {
+                bullet.x += bullet.velocityX;
+                bullet.y += bullet.velocityY;
+
+                // Remove bullets that go off screen
+                if (bullet.x < 0 || bullet.x > canvas.width || bullet.y < 0 || bullet.y > canvas.height) {
+                    bullets.splice(bulletIndex, 1);
+                    return;
+                }
+
+                // Check collisions
+                if (bullet.owner === 'player') {
+                    enemies.forEach((enemy, enemyIndex) => {
+                        if (bullet.x >= enemy.x && bullet.x <= enemy.x + enemy.width &&
+                            bullet.y >= enemy.y && bullet.y <= enemy.y + enemy.height) {
+                            enemy.health -= 20;
+                            bullets.splice(bulletIndex, 1);
+                            createParticles(enemy.x, enemy.y, '#ff0000', 5);
+                            
+                            if (enemy.health <= 0) {
+                                enemies.splice(enemyIndex, 1);
+                                playersLeft--;
+                                createParticles(enemy.x, enemy.y, '#ff0000', 10);
+                            }
+                        }
+                    });
+                } else {
+                    if (bullet.x >= player.x && bullet.x <= player.x + player.width &&
+                        bullet.y >= player.y && bullet.y <= player.y + player.height) {
+                        player.health -= 10;
+                        bullets.splice(bulletIndex, 1);
+                        createParticles(player.x, player.y, '#ff0000', 3);
+                    }
+                }
+            });
+        }
+
+        function createParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    velocityX: (Math.random() - 0.5) * 8,
+                    velocityY: (Math.random() - 0.5) * 8,
+                    color: color,
+                    life: 30
+                });
+            }
+        }
+
+        function updateParticles() {
+            particles.forEach((particle, index) => {
+                particle.x += particle.velocityX;
+                particle.y += particle.velocityY;
+                particle.life--;
+                
+                if (particle.life <= 0) {
+                    particles.splice(index, 1);
+                }
+            });
+        }
+
+        function updateZone() {
+            const config = levelConfigs[currentLevel];
+            gameTime++;
+            if (gameTime % 60 === 0) {
+                zoneTimer--;
+                if (zoneTimer <= 0) {
+                    zoneRadius -= config.zoneDecay;
+                    zoneTimer = config.zoneTimer;
+                    
+                    // Move zone center slightly
+                    zoneCenterX += (Math.random() - 0.5) * 100;
+                    zoneCenterY += (Math.random() - 0.5) * 100;
+                    
+                    // Keep zone on screen
+                    zoneCenterX = Math.max(zoneRadius, Math.min(canvas.width - zoneRadius, zoneCenterX));
+                    zoneCenterY = Math.max(zoneRadius, Math.min(canvas.height - zoneRadius, zoneCenterY));
+                }
+            }
+            
+            // Zone damage to player with level-based intensity
+            const distFromZone = Math.sqrt((player.x - zoneCenterX) ** 2 + (player.y - zoneCenterY) ** 2);
+            if (distFromZone > zoneRadius) {
+                const zoneDamage = 0.3 + (currentLevel * 0.2);
+                player.health -= zoneDamage;
+                createParticles(player.x, player.y, '#ff0000', 3);
+            }
+        }
+
+        function checkGameState() {
+            if (player.health <= 0) {
+                gameState = 'gameOver';
+                document.getElementById('gameOverTitle').textContent = 'You Died!';
+                document.getElementById('gameOverText').textContent = `Level ${currentLevel} - You finished with ${playersLeft} players remaining.`;
+                document.getElementById('gameOver').style.display = 'block';
+            } else if (playersLeft <= 1) {
+                if (currentLevel < maxLevel) {
+                    // Level complete! Advance to next level
+                    currentLevel++;
+                    nextLevel();
+                } else {
+                    // Game completed!
+                    gameState = 'gameOver';
+                    document.getElementById('gameOverTitle').textContent = '🏆 GAME COMPLETED! 🏆';
+                    document.getElementById('gameOverText').textContent = `Congratulations! You've beaten all ${maxLevel} levels and are the ultimate champion!`;
+                    document.getElementById('gameOver').style.display = 'block';
+                }
+            }
+        }
+
+        function nextLevel() {
+            // Heal player partially for next level
+            player.health = Math.min(100, player.health + 30);
+            player.ammo += 15; // Bonus ammo for next level
+            
+            // Reset game state for next level
+            gameTime = 0;
+            const config = levelConfigs[currentLevel];
+            zoneTimer = config.zoneTimer;
+            zoneRadius = 400;
+            zoneCenterX = canvas.width / 2;
+            zoneCenterY = canvas.height / 2;
+            
+            // Clear old enemies and bullets
+            enemies = [];
+            bullets = [];
+            particles = [];
+            
+            // Spawn new enemies for this level
+            spawnEnemies();
+            
+            // Show level transition
+            showLevelTransition();
+        }
+
+        function showLevelTransition() {
+            // Visual feedback for level progression
+            createParticles(player.x, player.y, '#00ff00', 15);
+            
+            // You could add a temporary overlay here for "LEVEL X" display
+            setTimeout(() => {
+                // Continue game after brief pause
+            }, 1000);
+        }
+
+        function updateHUD() {
+            document.getElementById('health').textContent = Math.max(0, Math.floor(player.health));
+            document.getElementById('ammo').textContent = player.ammo;
+            document.getElementById('playersLeft').textContent = playersLeft;
+            document.getElementById('zoneTimer').textContent = zoneTimer;
+            document.getElementById('currentLevel').textContent = currentLevel;
+        }
+
+        function drawCharacter(x, y, character, health = 100, isPlayer = false, maxHealth = 100) {
+            ctx.save();
+            
+            // Health bar
+            ctx.fillStyle = '#ff0000';
+            ctx.fillRect(x - 5, y - 10, 30, 4);
+            ctx.fillStyle = '#00ff00';
+            ctx.fillRect(x - 5, y - 10, (30 * health) / maxHealth, 4);
+            
+            // Character body - blue for player, original colors for enemies
+            if (character === 'male') {
+                ctx.fillStyle = isPlayer ? '#0066ff' : '#8B4513'; // Blue for player, brown for enemies
+                ctx.fillRect(x + 8, y, 4, 20); // body
+                ctx.fillStyle = '#FFE4C4';
+                ctx.fillRect(x + 6, y, 8, 8); // head
+                ctx.fillStyle = isPlayer ? '#003366' : '#654321'; // Darker blue hair for player
+                ctx.fillRect(x + 7, y + 1, 6, 3); // hair
+            } else {
+                ctx.fillStyle = isPlayer ? '#0066ff' : '#FF69B4'; // Blue for player, pink for enemies
+                ctx.fillRect(x + 8, y, 4, 20); // body
+                ctx.fillStyle = '#FFE4C4';
+                ctx.fillRect(x + 6, y, 8, 8); // head
+                ctx.fillStyle = isPlayer ? '#003366' : '#8B0000'; // Darker blue hair for player
+                ctx.fillRect(x + 7, y + 1, 6, 4); // hair
+            }
+            
+            // Arms and legs
+            ctx.fillStyle = isPlayer ? '#0066ff' : '#8B4513'; // Blue limbs for player
+            ctx.fillRect(x + 4, y + 8, 3, 8); // left arm
+            ctx.fillRect(x + 13, y + 8, 3, 8); // right arm
+            ctx.fillRect(x + 6, y + 20, 3, 10); // left leg
+            ctx.fillRect(x + 11, y + 20, 3, 10); // right leg
+            
+            ctx.restore();
+        }
+
+        function render() {
+            // Clear canvas
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw background
+            const gradient = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            gradient.addColorStop(0, '#87CEEB');
+            gradient.addColorStop(1, '#228B22');
+            ctx.fillStyle = gradient;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw zone
+            ctx.strokeStyle = '#ff0000';
+            ctx.lineWidth = 3;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(zoneCenterX, zoneCenterY, zoneRadius, 0, 2 * Math.PI);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Draw particles
+            particles.forEach(particle => {
+                ctx.fillStyle = particle.color;
+                ctx.globalAlpha = particle.life / 30;
+                ctx.fillRect(particle.x, particle.y, 3, 3);
+                ctx.globalAlpha = 1;
+            });
+
+            // Draw bullets
+            bullets.forEach(bullet => {
+                ctx.fillStyle = bullet.owner === 'player' ? '#ffff00' : '#ff0000';
+                ctx.fillRect(bullet.x, bullet.y, 4, 2);
+            });
+
+            // Draw enemies
+            enemies.forEach(enemy => {
+                drawCharacter(enemy.x, enemy.y, enemy.character, enemy.health, false, enemy.maxHealth);
+            });
+
+            // Draw player
+            drawCharacter(player.x, player.y, player.character, player.health, true);
+
+            // Draw ground
+            ctx.fillStyle = '#8B4513';
+            ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+        }
+
+        function gameLoop() {
+            if (gameState === 'playing') {
+                updatePlayer();
+                updateEnemies();
+                updateBullets();
+                updateParticles();
+                updateZone();
+                checkGameState();
+                updateHUD();
+            }
+            
+            render();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function restartGame() {
+            gameState = 'characterSelect';
+            currentLevel = 1; // Reset to level 1
+            
+            player = {
+                x: 100,
+                y: 300,
+                width: 20,
+                height: 30,
+                velocityX: 0,
+                velocityY: 0,
+                health: 100,
+                ammo: 30,
+                facingRight: true,
+                onGround: false,
+                character: 'male'
+            };
+            
+            enemies = [];
+            bullets = [];
+            particles = [];
+            playersLeft = 10;
+            zoneRadius = 400;
+            zoneCenterX = 400;
+            zoneCenterY = 300;
+            zoneTimer = 60;
+            gameTime = 0;
+            
+            document.getElementById('gameOver').style.display = 'none';
+            document.getElementById('characterSelect').style.display = 'block';
+            spawnEnemies();
+        }
+
+        // Start the game
+        init();
+    </script>
+</body>
+</html>
